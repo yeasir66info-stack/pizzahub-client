@@ -50,15 +50,17 @@ export default function LoginPage() {
           message: data.message || "Sign in failed.",
         });
       } else {
+        const normalizedEmail = email.trim().toLowerCase();
         localStorage.setItem("pizzahub_token", data.token);
         localStorage.setItem(
           "pizzahub_user",
           JSON.stringify({
-            email: email.trim().toLowerCase(),
-            name: data.name || email.trim().split("@")[0],
+            email: normalizedEmail,
+            name: data.name || normalizedEmail.split("@")[0],
             role: data.role || "customer",
           })
         );
+        window.dispatchEvent(new Event("pizzahub-auth-change"));
         setFeedback({
           type: "success",
           message: "Signed in successfully! Redirecting to menu...",

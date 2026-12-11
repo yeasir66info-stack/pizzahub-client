@@ -18,6 +18,7 @@ const FALLBACK_IMAGE =
 const SAMPLE_ITEMS = {
   "sample-1": {
     _id: "sample-1",
+    isSample: true,
     title: "Classic Margherita",
     category: "Classic",
     price: 12.99,
@@ -30,6 +31,7 @@ const SAMPLE_ITEMS = {
   },
   "sample-2": {
     _id: "sample-2",
+    isSample: true,
     title: "Spicy Pepperoni Feast",
     category: "Meat Lovers",
     price: 15.49,
@@ -42,6 +44,7 @@ const SAMPLE_ITEMS = {
   },
   "sample-3": {
     _id: "sample-3",
+    isSample: true,
     title: "Garden Truffle Veggie",
     category: "Vegetarian",
     price: 14.29,
@@ -54,6 +57,7 @@ const SAMPLE_ITEMS = {
   },
   "sample-4": {
     _id: "sample-4",
+    isSample: true,
     title: "Fiery Jalapeno Inferno",
     category: "Spicy",
     price: 13.79,
@@ -65,6 +69,10 @@ const SAMPLE_ITEMS = {
       "https://images.unsplash.com/photo-1594007654729-407eedc4be65?auto=format&fit=crop&w=800&q=80",
   },
 };
+
+function isValidObjectId(value) {
+  return typeof value === "string" && /^[a-f\d]{24}$/i.test(value);
+}
 
 export default function PizzaDetailsPage() {
   const { id } = useParams();
@@ -83,6 +91,8 @@ export default function PizzaDetailsPage() {
     async function fetchPizza() {
       if (!id) return;
       setLoading(true);
+      setFeedback(null);
+
       const apiUrl =
         process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -99,18 +109,21 @@ export default function PizzaDetailsPage() {
 
         if (res.ok) {
           const data = await res.json();
-          if (!ignore) {
-            setPizza(data);
+          const item = data.item || data.menuItem || data;
+          if (!ignore && item?._id) {
+            setPizza({ ...item, isSample: false });
             setLoading(false);
+            return;
           }
-          return;
         }
       } catch {
-        // Fallback below if backend is offline or sample ID is used
+        // Fallback below if backend is unreachable or item is sample
       }
 
       if (!ignore) {
-        setPizza(SAMPLE_ITEMS[id] || SAMPLE_ITEMS["sample-1"]);
+        const fallbackSample =
+          SAMPLE_ITEMS[id] || SAMPLE_ITEMS["sample-1"];
+        setPizza({ ...fallbackSample, isSample: true });
         setLoading(false);
       }
     }
@@ -126,7 +139,19 @@ export default function PizzaDetailsPage() {
     if (!pizza) return;
 
     setFeedback(null);
+
+    if (pizza.isSample || !isValidObjectId(pizza._id)) {
+      setFeedback({
+        type: "error",
+        message:
+          "This is a sample preview item. Please select a real pizza from the database menu to place an order.",
+      });
+      return;
+    }
+
+    const numericQty = Math.max(1, Math.floor(Number(quantity) || 1));
     const trimmedAddress = deliveryAddress.trim();
+
     if (!trimmedAddress) {
       setFeedback({
         type: "error",
@@ -160,7 +185,7 @@ export default function PizzaDetailsPage() {
         },
         body: JSON.stringify({
           menuItemId: pizza._id,
-          quantity,
+          quantity: numericQty,
           deliveryAddress: trimmedAddress,
         }),
       });
@@ -183,7 +208,8 @@ export default function PizzaDetailsPage() {
     } catch {
       setFeedback({
         type: "error",
-        message: "Network error while placing order. Make sure server is running.",
+        message:
+          "Network error while placing order. Make sure server is running.",
       });
     } finally {
       setSubmitting(false);
@@ -241,9 +267,16 @@ export default function PizzaDetailsPage() {
         <div className="flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between gap-3">
-              <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
-                {pizza.category || "Specialty"}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
+                  {pizza.category || "Specialty"}
+                </span>
+                {pizza.isSample && (
+                  <span className="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-semibold text-stone-600">
+                    Sample Preview
+                  </span>
+                )}
+              </div>
               <span className="text-2xl font-extrabold text-red-600">
                 ${unitPrice.toFixed(2)}
               </span>
