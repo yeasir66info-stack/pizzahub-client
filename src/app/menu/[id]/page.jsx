@@ -1,0 +1,347 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  MapPin,
+  Store,
+  ShoppingBag,
+  CheckCircle2,
+  AlertCircle,
+} from "lucide-react";
+
+const FALLBACK_IMAGE =
+  "https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&fit=crop&w=800&q=80";
+
+const SAMPLE_ITEMS = {
+  "sample-1": {
+    _id: "sample-1",
+    title: "Classic Margherita",
+    category: "Classic",
+    price: 12.99,
+    location: "Downtown Kitchen",
+    vendorEmail: "kitchen@pizzahub.local",
+    description:
+      "San Marzano tomato sauce, fresh buffalo mozzarella, sweet basil, and extra-virgin olive oil baked on stone hearth.",
+    image:
+      "https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&fit=crop&w=800&q=80",
+  },
+  "sample-2": {
+    _id: "sample-2",
+    title: "Spicy Pepperoni Feast",
+    category: "Meat Lovers",
+    price: 15.49,
+    location: "Westside Oven",
+    vendorEmail: "westside@pizzahub.local",
+    description:
+      "Crispy cupped pepperoni, aged provolone, roasted chili flakes, and signature herb crust.",
+    image:
+      "https://images.unsplash.com/photo-1628840042765-356cda07504e?auto=format&fit=crop&w=800&q=80",
+  },
+  "sample-3": {
+    _id: "sample-3",
+    title: "Garden Truffle Veggie",
+    category: "Vegetarian",
+    price: 14.29,
+    location: "Greenwood Hub",
+    vendorEmail: "greenwood@pizzahub.local",
+    description:
+      "Charred bell peppers, wild cremini mushrooms, red onions, black olives, and melted mozzarella.",
+    image:
+      "https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=800&q=80",
+  },
+  "sample-4": {
+    _id: "sample-4",
+    title: "Fiery Jalapeno Inferno",
+    category: "Spicy",
+    price: 13.79,
+    location: "Downtown Kitchen",
+    vendorEmail: "kitchen@pizzahub.local",
+    description:
+      "Spicy habanero oil, fresh jalapenos, red chili sauce, roasted corn, and cheddar blend.",
+    image:
+      "https://images.unsplash.com/photo-1594007654729-407eedc4be65?auto=format&fit=crop&w=800&q=80",
+  },
+};
+
+export default function PizzaDetailsPage() {
+  const { id } = useParams();
+  const router = useRouter();
+
+  const [pizza, setPizza] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [quantity, setQuantity] = useState(1);
+  const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState(null);
+
+  useEffect(() => {
+    let ignore = false;
+
+    async function fetchPizza() {
+      if (!id) return;
+      setLoading(true);
+      const apiUrl =
+        process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+
+      try {
+        const token =
+          typeof window !== "undefined"
+            ? localStorage.getItem("pizzahub_token")
+            : null;
+
+        const res = await fetch(`${apiUrl}/api/menu/${id}`, {
+          cache: "no-store",
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+
+        if (res.ok) {
+          const data = await res.json();
+          if (!ignore) {
+            setPizza(data);
+            setLoading(false);
+          }
+          return;
+        }
+      } catch {
+        // Fallback below if backend is offline or sample ID is used
+      }
+
+      if (!ignore) {
+        setPizza(SAMPLE_ITEMS[id] || SAMPLE_ITEMS["sample-1"]);
+        setLoading(false);
+      }
+    }
+
+    fetchPizza();
+    return () => {
+      ignore = true;
+    };
+  }, [id]);
+
+  async function handleOrderSubmit(e) {
+    e.preventDefault();
+    if (!pizza) return;
+
+    setFeedback(null);
+    const trimmedAddress = deliveryAddress.trim();
+    if (!trimmedAddress) {
+      setFeedback({
+        type: "error",
+        message: "Please enter a delivery address.",
+      });
+      return;
+    }
+
+    const token =
+      typeof window !== "undefined"
+        ? localStorage.getItem("pizzahub_token")
+        : null;
+
+    if (!token) {
+      setFeedback({
+        type: "error",
+        message: "Please sign in first to place an order.",
+      });
+      return;
+    }
+
+    setSubmitting(true);
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+
+    try {
+      const res = await fetch(`${apiUrl}/api/orders`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          menuItemId: pizza._id,
+          quantity,
+          deliveryAddress: trimmedAddress,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        setFeedback({
+          type: "error",
+          message: data.message || "Could not place order.",
+        });
+      } else {
+        setFeedback({
+          type: "success",
+          message: "Order placed successfully! Redirecting to My Orders...",
+        });
+        setTimeout(() => {
+          router.push("/orders");
+        }, 900);
+      }
+    } catch {
+      setFeedback({
+        type: "error",
+        message: "Network error while placing order. Make sure server is running.",
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
+        <div className="h-96 animate-pulse rounded-3xl border border-amber-200 bg-white" />
+      </div>
+    );
+  }
+
+  if (!pizza) {
+    return (
+      <div className="mx-auto max-w-4xl px-4 py-16 text-center">
+        <p className="text-lg font-bold text-stone-800">Pizza not found.</p>
+        <Link
+          href="/menu"
+          className="mt-4 inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-bold text-white"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <span>Back to Menu</span>
+        </Link>
+      </div>
+    );
+  }
+
+  const unitPrice = Number(pizza.price || 0);
+  const totalPrice = (unitPrice * quantity).toFixed(2);
+
+  return (
+    <section className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
+      <Link
+        href="/menu"
+        className="inline-flex items-center gap-1.5 text-sm font-semibold text-stone-600 hover:text-red-600"
+      >
+        <ArrowLeft className="h-4 w-4" />
+        <span>Back to Pizza Menu</span>
+      </Link>
+
+      <div className="mt-6 grid gap-8 rounded-3xl border border-amber-200/80 bg-white p-6 shadow-sm lg:grid-cols-2 lg:p-8">
+        <div className="overflow-hidden rounded-2xl border border-amber-100 bg-amber-50">
+          <img
+            src={pizza.image || FALLBACK_IMAGE}
+            alt={pizza.title}
+            onError={(e) => {
+              e.currentTarget.src = FALLBACK_IMAGE;
+            }}
+            className="h-72 w-full object-cover sm:h-96"
+          />
+        </div>
+
+        <div className="flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
+                {pizza.category || "Specialty"}
+              </span>
+              <span className="text-2xl font-extrabold text-red-600">
+                ${unitPrice.toFixed(2)}
+              </span>
+            </div>
+
+            <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-stone-950 sm:text-3xl">
+              {pizza.title}
+            </h1>
+
+            <p className="mt-3 text-sm leading-relaxed text-stone-600 sm:text-base">
+              {pizza.description}
+            </p>
+
+            <div className="mt-5 flex flex-wrap gap-4 border-y border-stone-100 py-3 text-xs text-stone-600 sm:text-sm">
+              <span className="inline-flex items-center gap-1.5">
+                <MapPin className="h-4 w-4 text-amber-600" />
+                <span>{pizza.location || "Local Kitchen"}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Store className="h-4 w-4 text-red-600" />
+                <span>{pizza.vendorEmail || "Verified Partner"}</span>
+              </span>
+            </div>
+
+            <form onSubmit={handleOrderSubmit} className="mt-6 space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-stone-700">
+                    Quantity
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={quantity}
+                    onChange={(e) =>
+                      setQuantity(Math.max(1, Number(e.target.value) || 1))
+                    }
+                    className="mt-1.5 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-semibold text-stone-900 focus:border-red-500 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-stone-700">
+                    Total Amount
+                  </label>
+                  <div className="mt-1.5 flex h-[42px] items-center rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 text-base font-extrabold text-stone-950">
+                    ${totalPrice}
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-stone-700">
+                  Delivery Address
+                </label>
+                <input
+                  type="text"
+                  value={deliveryAddress}
+                  onChange={(e) => setDeliveryAddress(e.target.value)}
+                  placeholder="House, Road, Area / Landmark..."
+                  className="mt-1.5 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 focus:border-red-500 focus:outline-none"
+                />
+              </div>
+
+              {feedback && (
+                <div
+                  className={`flex items-start gap-2 rounded-xl p-3 text-sm ${
+                    feedback.type === "success"
+                      ? "bg-emerald-50 text-emerald-800"
+                      : "bg-red-50 text-red-700"
+                  }`}
+                >
+                  {feedback.type === "success" ? (
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                  ) : (
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  )}
+                  <span>{feedback.message}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-red-700 disabled:opacity-60"
+              >
+                <ShoppingBag className="h-4 w-4" />
+                <span>
+                  {submitting
+                    ? "Placing Order..."
+                    : `Place Order ($${totalPrice})`}
+                </span>
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
