@@ -84,7 +84,7 @@ export default function MenuPage() {
           if (Array.isArray(data) && data.length > 0) {
             setPizzas(data);
           } else {
-            // ডাটাবেসে এখনো আইটেম না থাকলে ইউজার যাতে ফিল্টার/সার্চ টেস্ট করতে পারে
+    
             const filteredSample = SAMPLE_MENU.filter((item) => {
               const matchCat =
                 category === "All" || item.category === category;
@@ -147,7 +147,7 @@ export default function MenuPage() {
         </button>
       </div>
 
-      {/* Search & Sort Bar */}
+    
       <div className="mt-6 grid gap-4 rounded-2xl border border-amber-200/80 bg-white p-4 shadow-sm sm:grid-cols-3">
         <div className="relative sm:col-span-2">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
@@ -174,7 +174,7 @@ export default function MenuPage() {
         </div>
       </div>
 
-      {/* Category Pills */}
+    
       <div className="mt-4 flex flex-wrap gap-2">
         {CATEGORIES.map((cat) => {
           const active = category === cat;
@@ -195,7 +195,7 @@ export default function MenuPage() {
         })}
       </div>
 
-      {/* Menu Grid */}
+    
       {loading ? (
         <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3].map((n) => (

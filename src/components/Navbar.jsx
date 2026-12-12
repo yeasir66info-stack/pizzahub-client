@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -38,7 +38,7 @@ function readAuthFromStorage() {
   return { token, user: { email: "Member", role: "customer" } };
 }
 
-export default function Navbar() {
+function NavbarContent() {
   const pathname = usePathname();
   const router = useRouter();
   const [auth, setAuth] = useState({ token: null, user: null });
@@ -204,5 +204,17 @@ export default function Navbar() {
         </div>
       </div>
     </header>
+  );
+}
+
+export default function Navbar() {
+  return (
+    <Suspense
+      fallback={
+        <header className="sticky top-0 z-30 h-16 border-b border-amber-200/80 bg-white/95" />
+      }
+    >
+      <NavbarContent />
+    </Suspense>
   );
 }

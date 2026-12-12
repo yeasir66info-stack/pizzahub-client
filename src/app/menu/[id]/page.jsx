@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -19,54 +19,58 @@ const SAMPLE_ITEMS = {
   "sample-1": {
     _id: "sample-1",
     isSample: true,
-    title: "Classic Margherita",
+    itemName: "Classic Margherita",
     category: "Classic",
     price: 12.99,
     location: "Downtown Kitchen",
     vendorEmail: "kitchen@pizzahub.local",
     description:
       "San Marzano tomato sauce, fresh buffalo mozzarella, sweet basil, and extra-virgin olive oil baked on stone hearth.",
-    image:
+    images: [
       "https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&fit=crop&w=800&q=80",
+    ],
   },
   "sample-2": {
     _id: "sample-2",
     isSample: true,
-    title: "Spicy Pepperoni Feast",
+    itemName: "Spicy Pepperoni Feast",
     category: "Meat Lovers",
     price: 15.49,
     location: "Westside Oven",
     vendorEmail: "westside@pizzahub.local",
     description:
       "Crispy cupped pepperoni, aged provolone, roasted chili flakes, and signature herb crust.",
-    image:
+    images: [
       "https://images.unsplash.com/photo-1628840042765-356cda07504e?auto=format&fit=crop&w=800&q=80",
+    ],
   },
   "sample-3": {
     _id: "sample-3",
     isSample: true,
-    title: "Garden Truffle Veggie",
+    itemName: "Garden Truffle Veggie",
     category: "Vegetarian",
     price: 14.29,
     location: "Greenwood Hub",
     vendorEmail: "greenwood@pizzahub.local",
     description:
       "Charred bell peppers, wild cremini mushrooms, red onions, black olives, and melted mozzarella.",
-    image:
+    images: [
       "https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=800&q=80",
+    ],
   },
   "sample-4": {
     _id: "sample-4",
     isSample: true,
-    title: "Fiery Jalapeno Inferno",
+    itemName: "Fiery Jalapeno Inferno",
     category: "Spicy",
     price: 13.79,
     location: "Downtown Kitchen",
     vendorEmail: "kitchen@pizzahub.local",
     description:
       "Spicy habanero oil, fresh jalapenos, red chili sauce, roasted corn, and cheddar blend.",
-    image:
+    images: [
       "https://images.unsplash.com/photo-1594007654729-407eedc4be65?auto=format&fit=crop&w=800&q=80",
+    ],
   },
 };
 
@@ -74,16 +78,36 @@ function isValidObjectId(value) {
   return typeof value === "string" && /^[a-f\d]{24}$/i.test(value);
 }
 
-export default function PizzaDetailsPage() {
+function getTodayDateString() {
+  return new Date().toISOString().split("T")[0];
+}
+
+function PizzaDetailsContent() {
   const { id } = useParams();
   const router = useRouter();
 
   const [pizza, setPizza] = useState(null);
+  const [selectedImage, setSelectedImage] = useState(FALLBACK_IMAGE);
   const [loading, setLoading] = useState(true);
   const [quantity, setQuantity] = useState(1);
+  const [deliveryDate, setDeliveryDate] = useState(getTodayDateString());
   const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [message, setMessage] = useState("");
+  const [currentUser, setCurrentUser] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const rawUser = localStorage.getItem("pizzahub_user");
+    if (rawUser) {
+      try {
+        setCurrentUser(JSON.parse(rawUser));
+      } catch {
+        setCurrentUser(null);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     let ignore = false;
@@ -93,37 +117,74 @@ export default function PizzaDetailsPage() {
       setLoading(true);
       setFeedback(null);
 
+      const rawId = Array.isArray(id) ? id[0] : id;
+      const token =
+        typeof window !== "undefined"
+          ? localStorage.getItem("pizzahub_token")
+          : null;
+
+      if (!token) {
+        router.replace("/login");
+        return;
+      }
+
+      if (!isValidObjectId(rawId)) {
+        if (!ignore) {
+          const fallbackSample =
+            SAMPLE_ITEMS[rawId] || SAMPLE_ITEMS["sample-1"];
+          const normalized = { ...fallbackSample, isSample: true };
+          setPizza(normalized);
+          setSelectedImage(normalized.images[0] || FALLBACK_IMAGE);
+          setLoading(false);
+        }
+        return;
+      }
+
       const apiUrl =
         process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
       try {
-        const token =
-          typeof window !== "undefined"
-            ? localStorage.getItem("pizzahub_token")
-            : null;
-
-        const res = await fetch(`${apiUrl}/api/menu/${id}`, {
+        const res = await fetch(`${apiUrl}/api/menu/${rawId}`, {
           cache: "no-store",
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: { Authorization: `Bearer ${token}` },
         });
+
+        if (res.status === 401) {
+          router.replace("/login");
+          return;
+        }
 
         if (res.ok) {
           const data = await res.json();
           const item = data.item || data.menuItem || data;
           if (!ignore && item?._id) {
-            setPizza({ ...item, isSample: false });
+            const imgs =
+              Array.isArray(item.images) && item.images.length > 0
+                ? item.images
+                : item.image
+                  ? [item.image]
+                  : [FALLBACK_IMAGE];
+            setPizza({
+              ...item,
+              itemName: item.itemName || item.title || "Pizza",
+              images: imgs,
+              isSample: false,
+            });
+            setSelectedImage(imgs[0]);
             setLoading(false);
             return;
           }
         }
       } catch {
-        // Fallback below if backend is unreachable or item is sample
+        // Fallback below if backend is unreachable
       }
 
       if (!ignore) {
         const fallbackSample =
-          SAMPLE_ITEMS[id] || SAMPLE_ITEMS["sample-1"];
-        setPizza({ ...fallbackSample, isSample: true });
+          SAMPLE_ITEMS[rawId] || SAMPLE_ITEMS["sample-1"];
+        const normalized = { ...fallbackSample, isSample: true };
+        setPizza(normalized);
+        setSelectedImage(normalized.images[0] || FALLBACK_IMAGE);
         setLoading(false);
       }
     }
@@ -132,7 +193,7 @@ export default function PizzaDetailsPage() {
     return () => {
       ignore = true;
     };
-  }, [id]);
+  }, [id, router]);
 
   async function handleOrderSubmit(e) {
     e.preventDefault();
@@ -144,18 +205,19 @@ export default function PizzaDetailsPage() {
       setFeedback({
         type: "error",
         message:
-          "This is a sample preview item. Please select a real pizza from the database menu to place an order.",
+          "This is a sample preview item. Please select an approved pizza from the database menu to place an order.",
       });
       return;
     }
 
     const numericQty = Math.max(1, Math.floor(Number(quantity) || 1));
     const trimmedAddress = deliveryAddress.trim();
+    const trimmedDate = deliveryDate.trim();
 
-    if (!trimmedAddress) {
+    if (!trimmedDate || !trimmedAddress) {
       setFeedback({
         type: "error",
-        message: "Please enter a delivery address.",
+        message: "Please provide both delivery date and delivery address.",
       });
       return;
     }
@@ -166,10 +228,7 @@ export default function PizzaDetailsPage() {
         : null;
 
     if (!token) {
-      setFeedback({
-        type: "error",
-        message: "Please sign in first to place an order.",
-      });
+      router.push("/login");
       return;
     }
 
@@ -184,9 +243,11 @@ export default function PizzaDetailsPage() {
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          menuItemId: pizza._id,
+          itemId: pizza._id,
           quantity: numericQty,
+          deliveryDate: trimmedDate,
           deliveryAddress: trimmedAddress,
+          message: message.trim(),
         }),
       });
 
@@ -241,6 +302,20 @@ export default function PizzaDetailsPage() {
 
   const unitPrice = Number(pizza.price || 0);
   const totalPrice = (unitPrice * quantity).toFixed(2);
+  const displayTitle = pizza.itemName || pizza.title || "Pizza";
+  const gallery =
+    Array.isArray(pizza.images) && pizza.images.length > 0
+      ? pizza.images
+      : [FALLBACK_IMAGE];
+
+  const isOwnVendorItem =
+    currentUser?.role === "vendor" &&
+    pizza.vendorEmail &&
+    currentUser?.email &&
+    pizza.vendorEmail.toLowerCase() === currentUser.email.toLowerCase();
+  const isAdminUser = currentUser?.role === "admin";
+  const isUnavailableItem =
+    !pizza.isSample && pizza.status && pizza.status !== "approved";
 
   return (
     <section className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
@@ -253,15 +328,40 @@ export default function PizzaDetailsPage() {
       </Link>
 
       <div className="mt-6 grid gap-8 rounded-3xl border border-amber-200/80 bg-white p-6 shadow-sm lg:grid-cols-2 lg:p-8">
-        <div className="overflow-hidden rounded-2xl border border-amber-100 bg-amber-50">
-          <img
-            src={pizza.image || FALLBACK_IMAGE}
-            alt={pizza.title}
-            onError={(e) => {
-              e.currentTarget.src = FALLBACK_IMAGE;
-            }}
-            className="h-72 w-full object-cover sm:h-96"
-          />
+        <div>
+          <div className="overflow-hidden rounded-2xl border border-amber-100 bg-amber-50">
+            <img
+              src={selectedImage || FALLBACK_IMAGE}
+              alt={displayTitle}
+              onError={(e) => {
+                e.currentTarget.src = FALLBACK_IMAGE;
+              }}
+              className="h-72 w-full object-cover sm:h-96"
+            />
+          </div>
+
+          {gallery.length > 1 && (
+            <div className="mt-3 flex gap-2.5 overflow-x-auto pb-1">
+              {gallery.map((imgUrl, idx) => (
+                <button
+                  key={`${imgUrl}-${idx}`}
+                  type="button"
+                  onClick={() => setSelectedImage(imgUrl)}
+                  className={`h-16 w-20 shrink-0 overflow-hidden rounded-xl border-2 transition ${
+                    selectedImage === imgUrl
+                      ? "border-red-600"
+                      : "border-transparent opacity-75 hover:opacity-100"
+                  }`}
+                >
+                  <img
+                    src={imgUrl}
+                    alt={`${displayTitle} ${idx + 1}`}
+                    className="h-full w-full object-cover"
+                  />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="flex flex-col justify-between">
@@ -283,7 +383,7 @@ export default function PizzaDetailsPage() {
             </div>
 
             <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-stone-950 sm:text-3xl">
-              {pizza.title}
+              {displayTitle}
             </h1>
 
             <p className="mt-3 text-sm leading-relaxed text-stone-600 sm:text-base">
@@ -301,80 +401,132 @@ export default function PizzaDetailsPage() {
               </span>
             </div>
 
-            <form onSubmit={handleOrderSubmit} className="mt-6 space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
+            {isAdminUser || isOwnVendorItem || isUnavailableItem ? (
+              <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50/70 p-4 text-sm font-semibold text-stone-700">
+                {isAdminUser
+                  ? "Admin accounts cannot place customer orders."
+                  : isOwnVendorItem
+                    ? "You cannot order your own menu item."
+                    : "This menu item is currently not available for ordering."}
+              </div>
+            ) : (
+              <form onSubmit={handleOrderSubmit} className="mt-6 space-y-4">
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-stone-700">
+                      Quantity
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={20}
+                      value={quantity}
+                      onChange={(e) =>
+                        setQuantity(Math.max(1, Number(e.target.value) || 1))
+                      }
+                      className="mt-1.5 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-semibold text-stone-900 focus:border-red-500 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-stone-700">
+                      Delivery Date
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      min={getTodayDateString()}
+                      value={deliveryDate}
+                      onChange={(e) => setDeliveryDate(e.target.value)}
+                      className="mt-1.5 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-semibold text-stone-900 focus:border-red-500 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-stone-700">
+                      Total Amount
+                    </label>
+                    <div className="mt-1.5 flex h-[42px] items-center rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 text-base font-extrabold text-stone-950">
+                      ${totalPrice}
+                    </div>
+                  </div>
+                </div>
+
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-stone-700">
-                    Quantity
+                    Delivery Address
                   </label>
                   <input
-                    type="number"
-                    min={1}
-                    max={20}
-                    value={quantity}
-                    onChange={(e) =>
-                      setQuantity(Math.max(1, Number(e.target.value) || 1))
-                    }
-                    className="mt-1.5 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-semibold text-stone-900 focus:border-red-500 focus:outline-none"
+                    type="text"
+                    required
+                    value={deliveryAddress}
+                    onChange={(e) => setDeliveryAddress(e.target.value)}
+                    placeholder="House, Road, Area / Landmark..."
+                    className="mt-1.5 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 focus:border-red-500 focus:outline-none"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-stone-700">
-                    Total Amount
+                    Special Instructions (Optional)
                   </label>
-                  <div className="mt-1.5 flex h-[42px] items-center rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 text-base font-extrabold text-stone-950">
-                    ${totalPrice}
+                  <input
+                    type="text"
+                    value={message}
+                    onChange={(e) => setMessage(e.target.value)}
+                    placeholder="Extra chili flakes, call on arrival, etc."
+                    className="mt-1.5 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 focus:border-red-500 focus:outline-none"
+                  />
+                </div>
+
+                {feedback && (
+                  <div
+                    className={`flex items-start gap-2 rounded-xl p-3 text-sm ${
+                      feedback.type === "success"
+                        ? "bg-emerald-50 text-emerald-800"
+                        : "bg-red-50 text-red-700"
+                    }`}
+                  >
+                    {feedback.type === "success" ? (
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                    ) : (
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                    )}
+                    <span>{feedback.message}</span>
                   </div>
-                </div>
-              </div>
+                )}
 
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-stone-700">
-                  Delivery Address
-                </label>
-                <input
-                  type="text"
-                  value={deliveryAddress}
-                  onChange={(e) => setDeliveryAddress(e.target.value)}
-                  placeholder="House, Road, Area / Landmark..."
-                  className="mt-1.5 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 focus:border-red-500 focus:outline-none"
-                />
-              </div>
-
-              {feedback && (
-                <div
-                  className={`flex items-start gap-2 rounded-xl p-3 text-sm ${
-                    feedback.type === "success"
-                      ? "bg-emerald-50 text-emerald-800"
-                      : "bg-red-50 text-red-700"
-                  }`}
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-red-700 disabled:opacity-60"
                 >
-                  {feedback.type === "success" ? (
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-                  ) : (
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                  )}
-                  <span>{feedback.message}</span>
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={submitting}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-red-700 disabled:opacity-60"
-              >
-                <ShoppingBag className="h-4 w-4" />
-                <span>
-                  {submitting
-                    ? "Placing Order..."
-                    : `Place Order ($${totalPrice})`}
-                </span>
-              </button>
-            </form>
+                  <ShoppingBag className="h-4 w-4" />
+                  <span>
+                    {submitting
+                      ? "Placing Order..."
+                      : `Place Order ($${totalPrice})`}
+                  </span>
+                </button>
+              </form>
+            )}
           </div>
         </div>
       </div>
     </section>
+  );
+}
+
+export default function PizzaDetailsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
+          <div className="h-96 animate-pulse rounded-3xl border border-amber-200 bg-white" />
+        </div>
+      }
+    >
+      <PizzaDetailsContent />
+    </Suspense>
   );
 }
