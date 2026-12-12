@@ -13,6 +13,8 @@ import {
   ChevronDown,
   Mail,
   ShieldCheck,
+  LayoutDashboard,
+  UserCog,
 } from "lucide-react";
 
 function readAuthFromStorage() {
@@ -89,7 +91,7 @@ function NavbarContent() {
 
   const navLinkClass = (href) =>
     `text-sm font-semibold transition ${
-      pathname === href
+      pathname === href || (href === "/dashboard" && pathname?.startsWith("/dashboard"))
         ? "text-red-600 underline underline-offset-4"
         : "text-stone-700 hover:text-red-600"
     }`;
@@ -116,9 +118,16 @@ function NavbarContent() {
           <Link href="/menu" className={navLinkClass("/menu")}>
             Pizza Menu
           </Link>
-          <Link href="/orders" className={navLinkClass("/orders")}>
-            My Orders
-          </Link>
+          {isSignedIn && (
+            <>
+              <Link href="/orders" className={navLinkClass("/orders")}>
+                My Orders
+              </Link>
+              <Link href="/dashboard" className={navLinkClass("/dashboard")}>
+                Dashboard
+              </Link>
+            </>
+          )}
         </nav>
 
         <div className="flex items-center gap-2.5 sm:gap-3">
@@ -167,6 +176,25 @@ function NavbarContent() {
                         {roleLabel}
                       </span>
                     </div>
+                  </div>
+
+                  <div className="space-y-1 border-b border-stone-100 py-1.5">
+                    <Link
+                      href="/dashboard"
+                      onClick={() => setUserMenuOpen(false)}
+                      className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold text-stone-800 transition hover:bg-amber-50"
+                    >
+                      <LayoutDashboard className="h-4 w-4 text-red-600" />
+                      <span>Dashboard</span>
+                    </Link>
+                    <Link
+                      href="/dashboard/profile"
+                      onClick={() => setUserMenuOpen(false)}
+                      className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold text-stone-800 transition hover:bg-amber-50"
+                    >
+                      <UserCog className="h-4 w-4 text-red-600" />
+                      <span>Profile Settings</span>
+                    </Link>
                   </div>
 
                   <div className="pt-1.5">
