@@ -10,11 +10,20 @@ import {
   UtensilsCrossed,
   RefreshCw,
 } from "lucide-react";
+import {
+  authFetch,
+  clearAuthSession,
+  getStoredToken,
+  getStoredUser,
+} from "@/lib/pizzahub-api";
 
 function getStatusBadgeClass(status = "Pending") {
   const normalized = String(status).toLowerCase();
   if (normalized.includes("deliver") || normalized.includes("complete")) {
     return "bg-emerald-50 text-emerald-700 border-emerald-200";
+  }
+  if (normalized.includes("accept")) {
+    return "bg-sky-50 text-sky-700 border-sky-200";
   }
   if (normalized.includes("cancel") || normalized.includes("reject")) {
     return "bg-red-50 text-red-700 border-red-200";
@@ -37,21 +46,8 @@ export default function OrdersPage() {
     setErrorMsg("");
     setUnauthorized(false);
 
-    const token =
-      typeof window !== "undefined"
-        ? localStorage.getItem("pizzahub_token")
-        : null;
-
-    if (typeof window !== "undefined") {
-      const savedUser = localStorage.getItem("pizzahub_user");
-      if (savedUser) {
-        try {
-          setUserInfo(JSON.parse(savedUser));
-        } catch {
-          setUserInfo(null);
-        }
-      }
-    }
+    setUserInfo(getStoredUser());
+    const token = getStoredToken();
 
     if (!token) {
       setUnauthorized(true);
@@ -59,17 +55,11 @@ export default function OrdersPage() {
       return;
     }
 
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-
     try {
-      const res = await fetch(`${apiUrl}/api/my-orders`, {
-        cache: "no-store",
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
+      const res = await authFetch("/api/my-orders");
 
       if (res.status === 401 || res.status === 403) {
+        clearAuthSession();
         setUnauthorized(true);
         setLoading(false);
         return;

@@ -4,25 +4,18 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Save, Loader2 } from "lucide-react";
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-
-function getStoredToken() {
-  if (typeof window === "undefined") return "";
-  return (
-    localStorage.getItem("pizzahub_token") ||
-    localStorage.getItem("token") ||
-    localStorage.getItem("authToken") ||
-    ""
-  );
-}
+import {
+  authFetch,
+  getStoredToken,
+  saveAuthSession,
+} from "@/lib/pizzahub-api";
 
 export default function ProfileSettingsPage() {
   const router = useRouter();
-  const [token, setToken] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
+  const [isError, setIsError] = useState(false);
   const [form, setForm] = useState({
     name: "",
     email: "",
@@ -37,11 +30,8 @@ export default function ProfileSettingsPage() {
       router.push("/login");
       return;
     }
-    setToken(stored);
 
-    fetch(`${API_URL}/api/profile`, {
-      headers: { Authorization: `Bearer ${stored}` },
-    })
+    authFetch("/api/profile")
       .then((res) => {
         if (!res.ok) throw new Error("Unauthorized");
         return res.json();
@@ -63,13 +53,11 @@ export default function ProfileSettingsPage() {
     e.preventDefault();
     setSaving(true);
     setMessage("");
+    setIsError(false);
+
     try {
-      const res = await fetch(`${API_URL}/api/profile`, {
+      const res = await authFetch("/api/profile", {
         method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
         body: JSON.stringify({
           name: form.name,
           image: form.image,
@@ -77,12 +65,24 @@ export default function ProfileSettingsPage() {
         }),
       });
       const data = await res.json();
+
       if (res.ok) {
+        saveAuthSession({
+          user: {
+            email: data.user?.email || form.email,
+            name: data.user?.name || form.name,
+            role: data.user?.role || form.role,
+            image: data.user?.image || form.image,
+            businessName: data.user?.businessName || form.businessName,
+          },
+        });
         setMessage("Profile updated successfully!");
       } else {
+        setIsError(true);
         setMessage(data.message || "Update failed.");
       }
     } catch {
+      setIsError(true);
       setMessage("Error updating profile.");
     } finally {
       setSaving(false);
@@ -112,11 +112,21 @@ export default function ProfileSettingsPage() {
           Profile Settings
         </h1>
         <p className="mt-1 text-sm text-stone-500">
-          Role: <span className="font-bold capitalize text-amber-800">{form.role}</span> • {form.email}
+          Role:{" "}
+          <span className="font-bold capitalize text-amber-800">
+            {form.role}
+          </span>{" "}
+          • {form.email}
         </p>
 
         {message && (
-          <div className="mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">
+          <div
+            className={`mt-4 rounded-xl px-4 py-3 text-sm font-semibold ${
+              isError
+                ? "bg-red-50 text-red-700"
+                : "bg-emerald-50 text-emerald-800"
+            }`}
+          >
             {message}
           </div>
         )}

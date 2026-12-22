@@ -11,6 +11,11 @@ import {
   CheckCircle2,
   AlertCircle,
 } from "lucide-react";
+import {
+  authFetch,
+  getStoredToken,
+  getStoredUser,
+} from "@/lib/pizzahub-api";
 
 const FALLBACK_IMAGE =
   "https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&fit=crop&w=800&q=80";
@@ -98,15 +103,7 @@ function PizzaDetailsContent() {
   const [feedback, setFeedback] = useState(null);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const rawUser = localStorage.getItem("pizzahub_user");
-    if (rawUser) {
-      try {
-        setCurrentUser(JSON.parse(rawUser));
-      } catch {
-        setCurrentUser(null);
-      }
-    }
+    setCurrentUser(getStoredUser());
   }, []);
 
   useEffect(() => {
@@ -116,12 +113,10 @@ function PizzaDetailsContent() {
       if (!id) return;
       setLoading(true);
       setFeedback(null);
+      setPizza(null);
 
       const rawId = Array.isArray(id) ? id[0] : id;
-      const token =
-        typeof window !== "undefined"
-          ? localStorage.getItem("pizzahub_token")
-          : null;
+      const token = getStoredToken();
 
       if (!token) {
         router.replace("/login");
@@ -130,62 +125,76 @@ function PizzaDetailsContent() {
 
       if (!isValidObjectId(rawId)) {
         if (!ignore) {
-          const fallbackSample =
-            SAMPLE_ITEMS[rawId] || SAMPLE_ITEMS["sample-1"];
-          const normalized = { ...fallbackSample, isSample: true };
-          setPizza(normalized);
-          setSelectedImage(normalized.images[0] || FALLBACK_IMAGE);
+          if (SAMPLE_ITEMS[rawId]) {
+            const sample = { ...SAMPLE_ITEMS[rawId], isSample: true };
+            setPizza(sample);
+            setSelectedImage(sample.images[0] || FALLBACK_IMAGE);
+          } else {
+            setFeedback({
+              type: "error",
+              message: "Invalid pizza ID.",
+            });
+          }
           setLoading(false);
         }
         return;
       }
 
-      const apiUrl =
-        process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-
       try {
-        const res = await fetch(`${apiUrl}/api/menu/${rawId}`, {
-          cache: "no-store",
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const res = await authFetch(`/api/menu/${rawId}`);
 
-        if (res.status === 401) {
+        if (res.status === 401 || res.status === 403) {
           router.replace("/login");
           return;
         }
 
-        if (res.ok) {
-          const data = await res.json();
-          const item = data.item || data.menuItem || data;
-          if (!ignore && item?._id) {
-            const imgs =
-              Array.isArray(item.images) && item.images.length > 0
-                ? item.images
-                : item.image
-                  ? [item.image]
-                  : [FALLBACK_IMAGE];
-            setPizza({
-              ...item,
-              itemName: item.itemName || item.title || "Pizza",
-              images: imgs,
-              isSample: false,
-            });
-            setSelectedImage(imgs[0]);
-            setLoading(false);
-            return;
+        if (!res.ok) {
+          let errMsg = "Pizza not found or unavailable.";
+          try {
+            const errData = await res.json();
+            if (errData?.message) errMsg = errData.message;
+          } catch {
+            // ignore non-json error response
           }
+          if (!ignore) {
+            setFeedback({ type: "error", message: errMsg });
+            setLoading(false);
+          }
+          return;
+        }
+
+        const data = await res.json();
+        const item = data.item || data.menuItem || data;
+        if (!ignore && item?._id) {
+          const imgs =
+            Array.isArray(item.images) && item.images.length > 0
+              ? item.images
+              : item.image
+                ? [item.image]
+                : [FALLBACK_IMAGE];
+          setPizza({
+            ...item,
+            itemName: item.itemName || item.title || "Pizza",
+            images: imgs,
+            isSample: false,
+          });
+          setSelectedImage(imgs[0]);
+        } else if (!ignore) {
+          setFeedback({
+            type: "error",
+            message: "Pizza not found.",
+          });
         }
       } catch {
-        // Fallback below if backend is unreachable
-      }
-
-      if (!ignore) {
-        const fallbackSample =
-          SAMPLE_ITEMS[rawId] || SAMPLE_ITEMS["sample-1"];
-        const normalized = { ...fallbackSample, isSample: true };
-        setPizza(normalized);
-        setSelectedImage(normalized.images[0] || FALLBACK_IMAGE);
-        setLoading(false);
+        if (!ignore) {
+          setFeedback({
+            type: "error",
+            message:
+              "Could not load pizza details. Make sure pizzahub-server is running.",
+          });
+        }
+      } finally {
+        if (!ignore) setLoading(false);
       }
     }
 
@@ -222,26 +231,17 @@ function PizzaDetailsContent() {
       return;
     }
 
-    const token =
-      typeof window !== "undefined"
-        ? localStorage.getItem("pizzahub_token")
-        : null;
-
+    const token = getStoredToken();
     if (!token) {
       router.push("/login");
       return;
     }
 
     setSubmitting(true);
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
     try {
-      const res = await fetch(`${apiUrl}/api/orders`, {
+      const res = await authFetch("/api/orders", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
         body: JSON.stringify({
           itemId: pizza._id,
           quantity: numericQty,
@@ -250,6 +250,11 @@ function PizzaDetailsContent() {
           message: message.trim(),
         }),
       });
+
+      if (res.status === 401 || res.status === 403) {
+        router.push("/login");
+        return;
+      }
 
       const data = await res.json();
       if (!res.ok) {
@@ -288,7 +293,9 @@ function PizzaDetailsContent() {
   if (!pizza) {
     return (
       <div className="mx-auto max-w-4xl px-4 py-16 text-center">
-        <p className="text-lg font-bold text-stone-800">Pizza not found.</p>
+        <p className="text-lg font-bold text-stone-800">
+          {feedback?.message || "Pizza not found."}
+        </p>
         <Link
           href="/menu"
           className="mt-4 inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-bold text-white"

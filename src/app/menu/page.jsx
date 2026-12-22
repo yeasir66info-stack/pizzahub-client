@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Search, SlidersHorizontal, RotateCcw } from "lucide-react";
 import MenuCard from "@/components/MenuCard";
+import { API_URL } from "@/lib/pizzahub-api";
 
 const CATEGORIES = ["All", "Classic", "Meat Lovers", "Vegetarian", "Spicy"];
 
@@ -53,6 +54,26 @@ const SAMPLE_MENU = [
   },
 ];
 
+function applyMenuFilters(items, { category, search, sort }) {
+  const q = search.trim().toLowerCase();
+  const filtered = items.filter((item) => {
+    const title = (item.itemName || item.title || "").toLowerCase();
+    const matchCat = category === "All" || item.category === category;
+    const matchSearch = !q || title.includes(q);
+    return matchCat && matchSearch;
+  });
+
+  return [...filtered].sort((a, b) => {
+    if (sort === "price-asc") {
+      return Number(a.price || 0) - Number(b.price || 0);
+    }
+    if (sort === "price-desc") {
+      return Number(b.price || 0) - Number(a.price || 0);
+    }
+    return 0;
+  });
+}
+
 export default function MenuPage() {
   const [pizzas, setPizzas] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -65,8 +86,6 @@ export default function MenuPage() {
 
     async function loadMenu() {
       setLoading(true);
-      const apiUrl =
-        process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
       const params = new URLSearchParams();
       if (category && category !== "All") params.set("category", category);
@@ -74,7 +93,7 @@ export default function MenuPage() {
       if (sort) params.set("sort", sort);
 
       try {
-        const res = await fetch(`${apiUrl}/api/menu?${params.toString()}`, {
+        const res = await fetch(`${API_URL}/api/menu?${params.toString()}`, {
           cache: "no-store",
         });
         if (!res.ok) throw new Error("Failed to load menu");
@@ -84,25 +103,14 @@ export default function MenuPage() {
           if (Array.isArray(data) && data.length > 0) {
             setPizzas(data);
           } else {
-    
-            const filteredSample = SAMPLE_MENU.filter((item) => {
-              const matchCat =
-                category === "All" || item.category === category;
-              const matchSearch =
-                !search.trim() ||
-                item.title.toLowerCase().includes(search.trim().toLowerCase());
-              return matchCat && matchSearch;
-            }).sort((a, b) => {
-              if (sort === "price-asc") return a.price - b.price;
-              if (sort === "price-desc") return b.price - a.price;
-              return 0;
-            });
-            setPizzas(filteredSample);
+            setPizzas(
+              applyMenuFilters(SAMPLE_MENU, { category, search, sort })
+            );
           }
         }
       } catch {
         if (!ignore) {
-          setPizzas(SAMPLE_MENU);
+          setPizzas(applyMenuFilters(SAMPLE_MENU, { category, search, sort }));
         }
       } finally {
         if (!ignore) setLoading(false);
@@ -147,7 +155,6 @@ export default function MenuPage() {
         </button>
       </div>
 
-    
       <div className="mt-6 grid gap-4 rounded-2xl border border-amber-200/80 bg-white p-4 shadow-sm sm:grid-cols-3">
         <div className="relative sm:col-span-2">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
@@ -174,7 +181,6 @@ export default function MenuPage() {
         </div>
       </div>
 
-    
       <div className="mt-4 flex flex-wrap gap-2">
         {CATEGORIES.map((cat) => {
           const active = category === cat;
@@ -195,7 +201,6 @@ export default function MenuPage() {
         })}
       </div>
 
-    
       {loading ? (
         <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3].map((n) => (
