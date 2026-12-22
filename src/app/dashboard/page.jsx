@@ -15,6 +15,7 @@ import {
   ShieldAlert,
   Loader2,
 } from "lucide-react";
+import AddMenuImageUploader from "@/components/AddMenuImageUploader";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -49,6 +50,7 @@ export default function DashboardPage() {
     image: "",
     description: "",
   });
+  const [uploaderKey, setUploaderKey] = useState(0);
   const [submittingPizza, setSubmittingPizza] = useState(false);
 
   // Admin state
@@ -128,6 +130,13 @@ export default function DashboardPage() {
   // Vendor: add new pizza
   const handleCreatePizza = async (e) => {
     e.preventDefault();
+
+    const uploadedImageUrl = newPizza.image.trim();
+    if (!uploadedImageUrl) {
+      showToast("Please upload a pizza image to ImgBB first.", "error");
+      return;
+    }
+
     setSubmittingPizza(true);
     try {
       const res = await fetch(`${API_URL}/api/menu`, {
@@ -139,6 +148,8 @@ export default function DashboardPage() {
         body: JSON.stringify({
           ...newPizza,
           price: Number(newPizza.price),
+          image: uploadedImageUrl,
+          images: [uploadedImageUrl],
         }),
       });
       const data = await res.json();
@@ -153,6 +164,7 @@ export default function DashboardPage() {
         image: "",
         description: "",
       });
+      setUploaderKey((prev) => prev + 1);
       loadDashboardData(token);
     } catch {
       showToast("Failed to submit pizza.", "error");
@@ -372,11 +384,12 @@ export default function DashboardPage() {
               <select
                 value={newPizza.category}
                 onChange={(e) => setNewPizza({ ...newPizza, category: e.target.value })}
-                className="rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm"
+                className="rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm"
               >
                 <option value="Classic">Classic</option>
                 <option value="Meat Lovers">Meat Lovers</option>
                 <option value="Vegetarian">Vegetarian</option>
+                <option value="Spicy">Spicy</option>
                 <option value="Specialty">Specialty</option>
               </select>
               <input
@@ -397,14 +410,16 @@ export default function DashboardPage() {
                 onChange={(e) => setNewPizza({ ...newPizza, location: e.target.value })}
                 className="rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm"
               />
-              <input
-                type="url"
-                required
-                placeholder="Image URL (https://...)"
-                value={newPizza.image}
-                onChange={(e) => setNewPizza({ ...newPizza, image: e.target.value })}
-                className="rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm sm:col-span-2"
-              />
+              <div className="sm:col-span-2">
+                <AddMenuImageUploader
+                  key={uploaderKey}
+                  imageUrl={newPizza.image}
+                  onUploaded={(url) =>
+                    setNewPizza((prev) => ({ ...prev, image: url }))
+                  }
+                  required
+                />
+              </div>
               <textarea
                 rows={2}
                 required
