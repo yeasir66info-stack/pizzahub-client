@@ -36,10 +36,8 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null);
 
-  // Customer state
   const [myOrders, setMyOrders] = useState([]);
 
-  // Vendor state
   const [vendorMenu, setVendorMenu] = useState([]);
   const [vendorOrders, setVendorOrders] = useState([]);
   const [newPizza, setNewPizza] = useState({
@@ -53,7 +51,6 @@ export default function DashboardPage() {
   const [uploaderKey, setUploaderKey] = useState(0);
   const [submittingPizza, setSubmittingPizza] = useState(false);
 
-  // Admin state
   const [allUsers, setAllUsers] = useState([]);
   const [allMenu, setAllMenu] = useState([]);
 
@@ -111,7 +108,6 @@ export default function DashboardPage() {
     loadDashboardData(stored);
   }, [loadDashboardData, router]);
 
-  // Customer: cancel pending order
   const handleCancelOrder = async (orderId) => {
     try {
       const res = await fetch(`${API_URL}/api/orders/${orderId}/cancel`, {
@@ -127,7 +123,6 @@ export default function DashboardPage() {
     }
   };
 
-  // Vendor: add new pizza
   const handleCreatePizza = async (e) => {
     e.preventDefault();
 
@@ -173,7 +168,6 @@ export default function DashboardPage() {
     }
   };
 
-  // Vendor: delete pizza
   const handleDeletePizza = async (id) => {
     try {
       const res = await fetch(`${API_URL}/api/menu/${id}`, {
@@ -189,7 +183,6 @@ export default function DashboardPage() {
     }
   };
 
-  // Vendor: accept/reject/deliver order
   const handleOrderStatus = async (orderId, status) => {
     try {
       const res = await fetch(`${API_URL}/api/vendor/orders/${orderId}/status`, {
@@ -209,7 +202,6 @@ export default function DashboardPage() {
     }
   };
 
-  // Admin: update user role or block status
   const handleUserUpdate = async (userId, payload) => {
     try {
       const res = await fetch(`${API_URL}/api/admin/users/${userId}`, {
@@ -229,7 +221,6 @@ export default function DashboardPage() {
     }
   };
 
-  // Admin: approve/reject menu item
   const handleMenuModeration = async (itemId, status) => {
     try {
       const res = await fetch(`${API_URL}/api/admin/menu/${itemId}/status`, {
@@ -272,7 +263,6 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* Dashboard Header */}
       <div className="mb-8 flex flex-col justify-between gap-4 rounded-2xl border border-amber-200 bg-white p-6 shadow-sm sm:flex-row sm:items-center">
         <div>
           <span className="inline-block rounded-full bg-amber-100 px-3 py-1 text-xs font-bold uppercase tracking-wider text-amber-800">
@@ -293,7 +283,6 @@ export default function DashboardPage() {
         </Link>
       </div>
 
-      {/* ==================== CUSTOMER VIEW ==================== */}
       {profile.role === "customer" && (
         <section className="rounded-2xl border border-amber-200 bg-white p-6 shadow-sm">
           <div className="mb-5 flex items-center justify-between">
@@ -362,7 +351,6 @@ export default function DashboardPage() {
         </section>
       )}
 
-      {/* ==================== VENDOR VIEW ==================== */}
       {profile.role === "vendor" && (
         <div className="space-y-8">
           {/* Add New Pizza Form */}
@@ -438,7 +426,6 @@ export default function DashboardPage() {
             </form>
           </section>
 
-          {/* Vendor Incoming Orders */}
           <section className="rounded-2xl border border-amber-200 bg-white p-6 shadow-sm">
             <h2 className="mb-4 flex items-center gap-2 text-lg font-bold text-stone-900">
               <ShoppingBag className="h-5 w-5 text-red-600" />
@@ -505,7 +492,6 @@ export default function DashboardPage() {
             )}
           </section>
 
-          {/* Vendor Own Menu Items */}
           <section className="rounded-2xl border border-amber-200 bg-white p-6 shadow-sm">
             <h2 className="mb-4 flex items-center gap-2 text-lg font-bold text-stone-900">
               <Pizza className="h-5 w-5 text-red-600" />
@@ -546,8 +532,6 @@ export default function DashboardPage() {
           </section>
         </div>
       )}
-
-      {/* ==================== ADMIN VIEW ==================== */}
       {profile.role === "admin" && (
         <div className="space-y-8">
           {/* Menu Moderation */}

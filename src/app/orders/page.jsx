@@ -9,6 +9,7 @@ import {
   LogIn,
   UtensilsCrossed,
   RefreshCw,
+  CreditCard,
 } from "lucide-react";
 import {
   authFetch,
@@ -34,12 +35,19 @@ function getStatusBadgeClass(status = "Pending") {
   return "bg-stone-100 text-stone-700 border-stone-200";
 }
 
+function getPaymentBadgeClass(paymentStatus = "unpaid") {
+  return String(paymentStatus).toLowerCase() === "paid"
+    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+    : "bg-amber-50 text-amber-800 border-amber-200";
+}
+
 export default function OrdersPage() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [unauthorized, setUnauthorized] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [userInfo, setUserInfo] = useState(null);
+  const [payingOrderId, setPayingOrderId] = useState(null);
 
   async function fetchMyOrders() {
     setLoading(true);
@@ -79,6 +87,51 @@ export default function OrdersPage() {
       );
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handlePayNow(order) {
+    const orderId = order._id || order.id;
+    if (!orderId) return;
+
+    const qty = Math.max(1, Number(order.quantity || 1));
+    const total = Number(
+      order.totalPrice ?? order.totalAmount ?? (order.price || 0) * qty
+    );
+    const unitPrice = Number(order.unitPrice ?? (qty > 0 ? total / qty : 0));
+    const title =
+      order.pizzaTitle ||
+      order.menuItemTitle ||
+      order.title ||
+      "PizzaHub Order";
+
+    setPayingOrderId(orderId);
+    setErrorMsg("");
+
+    try {
+      const res = await fetch("/api/order_checkout_sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderId,
+          pizzaTitle: title,
+          quantity: qty,
+          unitPrice,
+          email: userInfo?.email || order.customerEmail || "",
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.url) {
+        setErrorMsg(data.error || "Failed to start Stripe checkout.");
+        setPayingOrderId(null);
+        return;
+      }
+
+      window.location.href = data.url;
+    } catch {
+      setErrorMsg("Network error while starting Stripe checkout.");
+      setPayingOrderId(null);
     }
   }
 
@@ -180,6 +233,7 @@ export default function OrdersPage() {
       ) : (
         <div className="mt-8 space-y-4">
           {orders.map((order) => {
+            const orderId = order._id || order.id;
             const title =
               order.pizzaTitle ||
               order.menuItemTitle ||
@@ -190,10 +244,17 @@ export default function OrdersPage() {
               order.totalPrice ?? order.totalAmount ?? order.price * qty ?? 0
             );
             const status = order.status || "Pending";
+            const paymentStatus = String(
+              order.paymentStatus || "unpaid"
+            ).toLowerCase();
+            const isPaid = paymentStatus === "paid";
+            const isCanceled =
+              String(status).toLowerCase().includes("cancel") ||
+              String(status).toLowerCase().includes("reject");
 
             return (
               <article
-                key={order._id || order.id}
+                key={orderId}
                 className="flex flex-col justify-between gap-4 rounded-2xl border border-amber-200/80 bg-white p-5 shadow-sm sm:flex-row sm:items-center"
               >
                 <div className="space-y-1.5">
@@ -207,6 +268,13 @@ export default function OrdersPage() {
                       )}`}
                     >
                       {status}
+                    </span>
+                    <span
+                      className={`rounded-full border px-3 py-0.5 text-xs font-bold ${getPaymentBadgeClass(
+                        paymentStatus
+                      )}`}
+                    >
+                      {isPaid ? "Paid" : "Unpaid"}
                     </span>
                   </div>
 
@@ -231,13 +299,29 @@ export default function OrdersPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between border-t border-stone-100 pt-3 sm:block sm:border-t-0 sm:pt-0 sm:text-right">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-stone-400 sm:block">
-                    Total
-                  </span>
-                  <span className="text-xl font-extrabold text-red-600">
-                    ${total.toFixed(2)}
-                  </span>
+                <div className="flex items-center justify-between gap-4 border-t border-stone-100 pt-3 sm:justify-end sm:border-t-0 sm:pt-0 sm:text-right">
+                  <div>
+                    <span className="text-xs font-semibold uppercase tracking-wider text-stone-400 sm:block">
+                      Total
+                    </span>
+                    <span className="text-xl font-extrabold text-red-600">
+                      ${total.toFixed(2)}
+                    </span>
+                  </div>
+
+                  {!isPaid && !isCanceled && (
+                    <button
+                      type="button"
+                      disabled={payingOrderId === orderId}
+                      onClick={() => handlePayNow(order)}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-60"
+                    >
+                      <CreditCard className="h-3.5 w-3.5" />
+                      <span>
+                        {payingOrderId === orderId ? "Redirecting..." : "Pay Now"}
+                      </span>
+                    </button>
+                  )}
                 </div>
               </article>
             );

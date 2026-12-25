@@ -237,6 +237,7 @@ function PizzaDetailsContent() {
       return;
     }
 
+    const savedUser = getStoredUser() || currentUser || {};
     setSubmitting(true);
 
     try {
@@ -262,22 +263,58 @@ function PizzaDetailsContent() {
           type: "error",
           message: data.message || "Could not place order.",
         });
-      } else {
+        setSubmitting(false);
+        return;
+      }
+
+      const createdOrder = data.order || {};
+      const orderId = data.insertedId || createdOrder._id;
+
+      if (data.checkoutUrl) {
         setFeedback({
           type: "success",
-          message: "Order placed successfully! Redirecting to My Orders...",
+          message: "Order created! Redirecting to Stripe payment...",
         });
-        setTimeout(() => {
-          router.push("/orders");
-        }, 900);
+        window.location.href = data.checkoutUrl;
+        return;
       }
+
+      const checkoutRes = await fetch("/api/order_checkout_sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderId,
+          pizzaTitle:
+            createdOrder.pizzaTitle || pizza.itemName || pizza.title || "Pizza",
+          quantity: createdOrder.quantity || numericQty,
+          unitPrice: createdOrder.unitPrice || pizza.price,
+          email: savedUser?.email || "",
+        }),
+      });
+
+      const checkoutData = await checkoutRes.json();
+      if (!checkoutRes.ok || !checkoutData.url) {
+        setFeedback({
+          type: "error",
+          message:
+            checkoutData.error ||
+            "Order saved, but could not start Stripe checkout.",
+        });
+        setSubmitting(false);
+        return;
+      }
+
+      setFeedback({
+        type: "success",
+        message: "Order created! Redirecting to Stripe payment...",
+      });
+      window.location.href = checkoutData.url;
     } catch {
       setFeedback({
         type: "error",
         message:
           "Network error while placing order. Make sure server is running.",
       });
-    } finally {
       setSubmitting(false);
     }
   }
@@ -511,7 +548,7 @@ function PizzaDetailsContent() {
                   <ShoppingBag className="h-4 w-4" />
                   <span>
                     {submitting
-                      ? "Placing Order..."
+                      ? "Redirecting to Checkout..."
                       : `Place Order ($${totalPrice})`}
                   </span>
                 </button>
